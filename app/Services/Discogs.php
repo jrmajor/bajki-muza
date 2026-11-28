@@ -22,11 +22,11 @@ class Discogs
         #[Config('services.discogs.token')] protected string $token,
     ) { }
 
-    protected function request(): PendingRequest
+    protected function request(bool $waitForRateLimit = false): PendingRequest
     {
         return $this->retryTransientFailures(Http::withHeaders([
             'Authorization' => "Discogs token={$this->token}",
-        ]));
+        ]), $waitForRateLimit);
     }
 
     /**
@@ -71,9 +71,9 @@ class Discogs
     /**
      * @return array<string, mixed>
      */
-    protected function fetchArtist(int $id): array
+    protected function fetchArtist(int $id, bool $waitForRateLimit = false): array
     {
-        return $this->request()
+        return $this->request($waitForRateLimit)
             ->get("https://api.discogs.com/artists/{$id}")
             ->throwIf($this->isTransientFailure(...))
             ->json() ?? [];
@@ -97,7 +97,7 @@ class Discogs
     public function refreshCache(int $id): void
     {
         // fetch before forgetting, so a failed request doesn't wipe the cache
-        $artist = $this->fetchArtist($id);
+        $artist = $this->fetchArtist($id, waitForRateLimit: true);
 
         $this->forget($id);
 
