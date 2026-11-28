@@ -217,6 +217,36 @@ final class DiscogsTest extends TestCase
         return Str\format('https://img.discogs.com/%s/smart/filters:strip_icc():format(jpeg):mode_rgb():quality(%s)/discogs-images/A-602473-%s.jpeg.jpg', ...$data);
     }
 
+    #[TestDox('it waits out rate limits when refreshing cached data')]
+    public function testRefreshCacheRateLimit(): void
+    {
+        Sleep::fake();
+
+        Http::fake(['api.discogs.com/*' => Http::sequence()
+            ->push(status: 429)
+            ->push($this->getSampleApiResponse())]);
+
+        app(Discogs::class)->refreshCache(602473);
+
+        Sleep::assertSequence([Sleep::for(60)->seconds()]);
+
+        $this->comparePhotos(app(Discogs::class)->photos(602473));
+    }
+
+    #[TestDox('it does not wait out rate limits when fetching photos')]
+    public function testPhotosRateLimit(): void
+    {
+        Sleep::fake();
+
+        Http::fake(['api.discogs.com/*' => Http::sequence()
+            ->push(status: 429)
+            ->push($this->getSampleApiResponse())]);
+
+        $this->comparePhotos(app(Discogs::class)->photos(602473));
+
+        Sleep::assertSequence([Sleep::for(1)->second()]);
+    }
+
     /**
      * @param Closure(): mixed $failure
      */
