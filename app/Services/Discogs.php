@@ -22,11 +22,11 @@ class Discogs
         #[Config('services.discogs.token')] protected string $token,
     ) { }
 
-    protected function request(int $rateLimitDelay = 1000): PendingRequest
+    protected function request(bool $waitForRateLimit = false): PendingRequest
     {
         return $this->retryTransientFailures(Http::withHeaders([
             'Authorization' => "Discogs token={$this->token}",
-        ]), $rateLimitDelay);
+        ]), $waitForRateLimit);
     }
 
     /**
@@ -71,9 +71,9 @@ class Discogs
     /**
      * @return array<string, mixed>
      */
-    protected function fetchArtist(int $id, int $rateLimitDelay = 1000): array
+    protected function fetchArtist(int $id, bool $waitForRateLimit = false): array
     {
-        return $this->request($rateLimitDelay)
+        return $this->request($waitForRateLimit)
             ->get("https://api.discogs.com/artists/{$id}")
             ->throwIf($this->isTransientFailure(...))
             ->json() ?? [];
@@ -96,9 +96,8 @@ class Discogs
 
     public function refreshCache(int $id): void
     {
-        // fetch before forgetting, so a failed request doesn't wipe the cache.
-        // discogs rate limits over a moving 60 second window, so a short backoff doesn't help
-        $artist = $this->fetchArtist($id, rateLimitDelay: 60_000);
+        // fetch before forgetting, so a failed request doesn't wipe the cache
+        $artist = $this->fetchArtist($id, waitForRateLimit: true);
 
         $this->forget($id);
 

@@ -14,15 +14,19 @@ trait HandlesTransientFailures
      * Retry requests that failed because of a connection error,
      * a server error or rate limiting. The final response is returned
      * as-is, so callers decide whether a failed response should throw.
-     * Background jobs can pass a longer delay to wait out rate limits.
+     *
+     * Background jobs can wait for rate limits to reset. APIs usually
+     * count requests over a window of a minute (Discogs uses a moving
+     * 60 second window), so a short backoff wouldn't help there.
      */
-    protected function retryTransientFailures(PendingRequest $request, int $rateLimitDelay = 1000): PendingRequest
+    protected function retryTransientFailures(PendingRequest $request, bool $waitForRateLimit = false): PendingRequest
     {
         return $request->retry(
             3,
-            fn (int $attempt, Throwable $e) => $e instanceof RequestException && $e->response->tooManyRequests()
-                ? $rateLimitDelay
-                : 1000,
+            fn (int $attempt, Throwable $e) => $waitForRateLimit
+                && $e instanceof RequestException && $e->response->tooManyRequests()
+                    ? 60_000
+                    : 1000,
             fn (Throwable $e) => $e instanceof ConnectionException
                 || ($e instanceof RequestException && $this->isTransientFailure($e->response)),
             throw: false,
